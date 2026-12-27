@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <atomic>
 #include <filesystem>
 #include <functional>
@@ -10,6 +11,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace utl {
@@ -110,6 +112,8 @@ struct progress_tracker {
 
 using progress_tracker_ptr = std::shared_ptr<progress_tracker>;
 
+enum class progress_mode : std::uint8_t { kAuto, kBars, kPlain, kSilent };
+
 struct global_progress_trackers {
   global_progress_trackers() = default;
   global_progress_trackers(global_progress_trackers const&) = delete;
@@ -127,9 +131,10 @@ struct global_progress_trackers {
   void clear();
 
   std::mutex mutex_;
-  bool silent_{true};
+  progress_mode mode_{progress_mode::kSilent};
   unsigned last_print_height_{0U};
   std::map<std::string, progress_tracker_ptr> trackers_;
+  std::map<std::string, std::string> plain_lines_;
   progress_tracker_ptr active_tracker_;
 };
 
@@ -145,8 +150,14 @@ progress_tracker_ptr get_active_progress_tracker_or_activate(
 // destruction, so that repeated runs accumulate in the same file
 struct global_progress_bars {
   explicit global_progress_bars(
-      bool silent = false,
+      progress_mode = progress_mode::kAuto,
       std::optional<std::filesystem::path> summary_path = std::nullopt);
+  explicit global_progress_bars(
+      bool const silent,
+      std::optional<std::filesystem::path> summary_path = std::nullopt)
+      : global_progress_bars{
+            silent ? progress_mode::kSilent : progress_mode::kAuto,
+            std::move(summary_path)} {}
   ~global_progress_bars();
 
   global_progress_bars(global_progress_bars const&) = delete;
@@ -154,7 +165,7 @@ struct global_progress_bars {
   global_progress_bars& operator=(global_progress_bars const&) = delete;
   global_progress_bars& operator=(global_progress_bars&&) = delete;
 
-  bool old_silent_;
+  progress_mode old_mode_;
   std::optional<std::filesystem::path> summary_path_;
   std::chrono::system_clock::time_point start_time_{
       std::chrono::system_clock::now()};

@@ -2,9 +2,14 @@
 
 #ifdef _MSC_VER
 #include "windows.h"
+
+#include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 #include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -323,11 +328,42 @@ void move_cursor_up(unsigned lines) {
 
 void clear_line() { std::cout << "\x1b[K"; }
 
+bool stdout_is_terminal() {
+#ifdef _MSC_VER
+  return _isatty(_fileno(stdout)) != 0;
+#else
+  return isatty(fileno(stdout)) != 0;
+#endif
+}
+
 void global_progress_trackers::print() {
-  if (silent_) {
+  if (mode_ == progress_mode::kSilent) {
     return;
   }
   std::lock_guard<std::mutex> global_lock{mutex_};
+
+  if (mode_ == progress_mode::kPlain) {
+    constexpr auto const kPlainStep = 10;
+    for (auto const& [name, t] : trackers_) {
+      std::lock_guard<std::mutex> tracker_lock{t->mutex_};
+      auto const ctx =
+          t->context_.empty() ? "" : fmt::format("{}: ", t->context_);
+      auto const percent = static_cast<int>(t->out_) / kPlainStep * kPlainStep;
+      auto line = !t->show_progress_
+                      ? fmt::format("{:>12}: {}{}", name, ctx, t->status_)
+                  : t->status_.empty()
+                      ? fmt::format("{:>12}: {:>3}%", name, percent)
+                      : fmt::format("{:>12}: {:>3}% | {}{}", name, percent, ctx,
+                                    t->status_);
+      auto& last = plain_lines_[name];
+      if (line != last) {
+        std::cout << line << "\n";
+        last = std::move(line);
+      }
+    }
+    std::cout << std::flush;
+    return;
+  }
 
   set_vt100_mode();
   move_cursor_up(last_print_height_);
@@ -402,6 +438,7 @@ void global_progress_trackers::print_summary(
 void global_progress_trackers::clear() {
   std::lock_guard<std::mutex> lock{mutex_};
   trackers_.clear();
+  plain_lines_.clear();
   last_print_height_ = 0U;
   active_tracker_ = nullptr;
 }
@@ -450,11 +487,13 @@ progress_tracker_ptr get_active_progress_tracker_or_activate(
 }
 
 global_progress_bars::global_progress_bars(
-    bool const silent, std::optional<std::filesystem::path> summary_path)
+    progress_mode const mode, std::optional<std::filesystem::path> summary_path)
     : summary_path_{std::move(summary_path)} {
   auto& gp = utl::get_global_progress_trackers();
-  old_silent_ = gp.silent_;
-  gp.silent_ = silent;
+  old_mode_ = gp.mode_;
+  gp.mode_ = mode != progress_mode::kAuto ? mode
+             : stdout_is_terminal()       ? progress_mode::kBars
+                                          : progress_mode::kPlain;
 }
 
 global_progress_bars::~global_progress_bars() {
@@ -482,7 +521,7 @@ global_progress_bars::~global_progress_bars() {
     }
   }
 
-  gp.silent_ = old_silent_;
+  gp.mode_ = old_mode_;
   gp.clear();
 }
 
