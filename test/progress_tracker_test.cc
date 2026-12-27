@@ -143,6 +143,60 @@ TEST(progress_tracker_global_progress_tracker, progress) {
   EXPECT_THAT(str, testing::ContainsRegex("module_2.*0%"));
 }
 
+TEST(progress_tracker_global_progress_tracker, plain) {
+  // Two trackers in plain mode (stdout redirected to a log file):
+  // module_1 runs from 0% to 100% in steps of 1% (in_high = 100), then
+  // module_2 shows a status without progress, then module_1 finishes.
+  auto t1 = utl::get_global_progress_trackers().get_tracker("module_1");
+  auto t2 = utl::get_global_progress_trackers().get_tracker("module_2");
+
+  auto const str = capture_cout([&] {
+    auto const progress_bars =
+        utl::global_progress_bars{utl::progress_mode::kPlain};
+    t1->status("RUNNING");
+    for (auto i = 0U; i != 100U; ++i) {
+      t1->increment();
+    }
+    t2->status("WAITING").show_progress(false);
+    t1->status(utl::progress_tracker::kFinished);
+  });
+
+  // Append-only lines, one per change: the first print also shows module_2's
+  // initial state, progress is only printed in 10% steps (not for every 1%),
+  // unchanged trackers are not repeated, no cursor movement / line clearing.
+  EXPECT_EQ(
+      "    module_1:   0% | RUNNING\n"
+      "    module_2:   0%\n"
+      "    module_1:  10% | RUNNING\n"
+      "    module_1:  20% | RUNNING\n"
+      "    module_1:  30% | RUNNING\n"
+      "    module_1:  40% | RUNNING\n"
+      "    module_1:  50% | RUNNING\n"
+      "    module_1:  60% | RUNNING\n"
+      "    module_1:  70% | RUNNING\n"
+      "    module_1:  80% | RUNNING\n"
+      "    module_1:  90% | RUNNING\n"
+      "    module_1: 100% | RUNNING\n"
+      "    module_2: WAITING\n"
+      "    module_1: 100% | FINISHED\n",
+      str);
+}
+
+TEST(progress_tracker_global_progress_tracker, bars_forced) {
+  // kBars draws progress bars even if stdout is not a terminal (test runner
+  // output is usually redirected): the redraw clears each line first.
+  auto t1 = utl::get_global_progress_trackers().get_tracker("module_1");
+
+  auto const str = capture_cout([&] {
+    auto const progress_bars =
+        utl::global_progress_bars{utl::progress_mode::kBars};
+    t1->status("RUNNING");
+  });
+
+  EXPECT_THAT(str, testing::HasSubstr("\x1b[K"));
+  EXPECT_THAT(str, testing::ContainsRegex("module_1.*RUNNING"));
+}
+
 TEST(progress_tracker_active_progress_tracker, one) {
   auto const str = capture_cout([&] {
     auto const progress_bars = utl::global_progress_bars{};
