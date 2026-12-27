@@ -197,6 +197,24 @@ TEST(progress_tracker_global_progress_tracker, bars_forced) {
   EXPECT_THAT(str, testing::ContainsRegex("module_1.*RUNNING"));
 }
 
+TEST(progress_tracker_global_progress_tracker, bool_silent) {
+  // Callers still using the bool: true = silent (no output at all),
+  // false = auto (bars or plain lines, both show the status).
+  auto t1 = utl::get_global_progress_trackers().get_tracker("module_1");
+  auto const silent = capture_cout([&] {
+    auto const progress_bars = utl::global_progress_bars{true};
+    t1->status("RUNNING");
+  });
+  EXPECT_TRUE(silent.empty());
+
+  auto t2 = utl::get_global_progress_trackers().get_tracker("module_2");
+  auto const shown = capture_cout([&] {
+    auto const progress_bars = utl::global_progress_bars{false};
+    t2->status("RUNNING");
+  });
+  EXPECT_THAT(shown, testing::ContainsRegex("module_2.*RUNNING"));
+}
+
 TEST(progress_tracker_active_progress_tracker, one) {
   auto const str = capture_cout([&] {
     auto const progress_bars = utl::global_progress_bars{};

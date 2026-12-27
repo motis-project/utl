@@ -11,6 +11,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace utl {
@@ -151,6 +152,12 @@ struct global_progress_bars {
   explicit global_progress_bars(
       progress_mode = progress_mode::kAuto,
       std::optional<std::filesystem::path> summary_path = std::nullopt);
+  explicit global_progress_bars(
+      bool const silent,
+      std::optional<std::filesystem::path> summary_path = std::nullopt)
+      : global_progress_bars{
+            silent ? progress_mode::kSilent : progress_mode::kAuto,
+            std::move(summary_path)} {}
   ~global_progress_bars();
 
   global_progress_bars(global_progress_bars const&) = delete;
