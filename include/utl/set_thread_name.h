@@ -13,8 +13,9 @@
 #define NOMINMAX
 #endif
 
-#include "processthreadsapi.h"
 #include "windows.h"
+
+#include "processthreadsapi.h"
 
 namespace utl {
 
