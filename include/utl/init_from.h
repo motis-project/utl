@@ -294,12 +294,17 @@ struct deref_both_same {
       std::is_same_v<std::decay_t<deref_t<T>>, std::decay_t<deref_t<U>>>;
 };
 
+template <typename T, typename U>
+inline constexpr auto const is_pointer_to_v =
+    std::is_pointer_v<T> &&
+    std::is_same_v<std::remove_cv_t<std::remove_pointer_t<T>>, U>;
+
 template <typename T, typename S, std::size_t I = 0U>
 bool c(S&& s) {
   using Src = std::decay_t<std::tuple_element_t<I, std::decay_t<S>>>;
   using Target = std::decay_t<T>;
 
-  if constexpr (std::is_same_v<Target, Src>) {
+  if constexpr (std::is_same_v<Target, Src> || is_pointer_to_v<Target, Src>) {
     return true;
   } else if constexpr (std::conjunction_v<derefable<Src>,
                                           deref_second_same<Target, Src>>) {
@@ -320,6 +325,8 @@ std::conditional_t<std::is_pointer_v<std::decay_t<T>>, T, T&> m(S&& s) {
 
   if constexpr (std::is_same_v<Target, Src>) {
     return std::get<I>(s);
+  } else if constexpr (is_pointer_to_v<Target, Src>) {
+    return &std::get<I>(s);
   } else if constexpr (std::conjunction_v<derefable<Src>,
                                           deref_second_same<Target, Src>>) {
     return *std::get<I>(s);

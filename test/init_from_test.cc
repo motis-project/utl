@@ -1,5 +1,9 @@
 #include "gtest/gtest.h"
 
+#include <memory>
+#include <mutex>
+#include <tuple>
+
 #include "utl/init_from.h"
 
 struct a {
@@ -56,4 +60,36 @@ TEST(init_from, init_from) {
   auto tgt1 = utl::init_from<a>(src);
   EXPECT_EQ(tgt1->str_, src.str_.get());
 };
+
+// The source holds a value that can neither be copied nor moved (mutex).
+// Expected: the target gets a pointer or a const reference to this value, never
+// to a copy of it. The pointer is always set, there is nothing to be missing.
+TEST(init_from, pointer_to_value) {
+  struct pool {
+    std::mutex mutex_;
+    int size_{0};
+  };
+
+  struct source {
+    auto cista_members() { return std::tie(x_, pool_); }
+    double x_{0.0};
+    pool pool_;
+  };
+
+  struct target {
+    pool const* const_ptr_;
+    pool* ptr_;
+    pool const& ref_;
+  };
+
+  auto src = source{};
+  auto const tgt = utl::init_from<target>(src);
+  ASSERT_TRUE(tgt.has_value());
+  EXPECT_EQ(&src.pool_, tgt->const_ptr_);
+  EXPECT_EQ(&src.pool_, tgt->ptr_);
+  EXPECT_EQ(&src.pool_, &tgt->ref_);
+
+  src.pool_.size_ = 3;
+  EXPECT_EQ(3, tgt->const_ptr_->size_);
+}
 #endif
